@@ -8,7 +8,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-// liquidador-service es el unico dueno de los siniestros
 @FeignClient(name = "liquidador-service")
 public interface LiquidadorClient {
 
@@ -23,5 +22,5 @@ public interface LiquidadorClient {
     @PutMapping("/liquidador/consultas/analista/siniestros/{numero}/liquidador")
     SiniestroRemoto reasignar(@RequestHeader("Authorization") String authorization,
                               @PathVariable("numero") String numero,
-                              @RequestBody AsignarRequest body);
+                              @RequestBody AsignarRequest request);
 }

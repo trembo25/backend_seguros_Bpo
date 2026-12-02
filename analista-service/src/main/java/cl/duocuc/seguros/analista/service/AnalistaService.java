@@ -15,7 +15,6 @@ import java.util.stream.Collectors;
 @Service
 public class AnalistaService {
 
-    // Mismos estados que liquidador-service
     public static final List<String> ESTADOS = List.of(
             "EN_REVISION", "DOCUMENTACION_PENDIENTE", "EN_LIQUIDACION", "LIQUIDADO", "RECHAZADO");
     private static final Set<String> CERRADOS = Set.of("LIQUIDADO", "RECHAZADO");
@@ -28,9 +27,6 @@ public class AnalistaService {
         this.liquidador = liquidador;
     }
 
-    // ---------- panel ----------
-
-    // Metricas de TODOS los siniestros + la lista filtrada + los liquidadores con su carga
     public PanelResponse panel(String authorization, String estado) {
         String filtro = normalizarEstado(estado);
         List<SiniestroRemoto> todos = remotos(authorization, null);
@@ -50,8 +46,6 @@ public class AnalistaService {
         return new PanelResponse(metricas, filtrados, resumenLiquidadores(liquidadores, todos));
     }
 
-    // ---------- siniestros ----------
-
     public List<SiniestroAnalista> siniestros(String authorization, String estado) {
         List<SiniestroRemoto> lista = remotos(authorization, normalizarEstado(estado));
         Map<Long, String> nombres = nombres(liquidadoresRemotos(authorization));
@@ -66,16 +60,10 @@ public class AnalistaService {
         }
     }
 
-    // ---------- liquidadores ----------
-
     public List<LiquidadorResumen> liquidadores(String authorization) {
         return resumenLiquidadores(liquidadoresRemotos(authorization), remotos(authorization, null));
     }
 
-    // ---------- asignar ----------
-
-    // Primero se comprueba aqui que el id sea de un liquidador (mensaje claro para la app);
-    // liquidador-service lo vuelve a validar antes de guardar.
     public SiniestroAnalista asignar(String authorization, String numero, Long idLiquidador) {
         Map<Long, String> nombres = nombres(liquidadoresRemotos(authorization));
         if (!nombres.containsKey(idLiquidador)) {
@@ -89,7 +77,21 @@ public class AnalistaService {
         }
     }
 
-    // ---------- ayudas ----------
+    public List<UsuarioRemoto> usuariosPendientes(String authorization) {
+        try {
+            return auth.usuariosPendientes(authorization);
+        } catch (FeignException e) {
+            throw ErroresRemotos.traducir(e, "auth-service");
+        }
+    }
+
+    public AutorizarAseguradoResponse autorizarUsuario(String authorization, Long id, AutorizarAseguradoRequest request) {
+        try {
+            return auth.autorizarUsuario(authorization, id, request);
+        } catch (FeignException e) {
+            throw ErroresRemotos.traducir(e, "auth-service");
+        }
+    }
 
     static String normalizarEstado(String estado) {
         if (estado == null || estado.isBlank() || "TODOS".equalsIgnoreCase(estado.trim())) return null;
@@ -128,21 +130,5 @@ public class AnalistaService {
             long activos = suyos.stream().filter(s -> !CERRADOS.contains(s.estado())).count();
             return new LiquidadorResumen(u.id(), u.nombre(), u.correo(), activos, suyos.size());
         }).toList();
-    }
-
-    public List<UsuarioRemoto> usuariosPendientes(String authorization) {
-        try {
-            return auth.usuariosPendientes(authorization);
-        } catch (FeignException e) {
-            throw ErroresRemotos.traducir(e, "auth-service");
-        }
-    }
-
-    public UsuarioRemoto aprobarUsuario(String authorization, Long id) {
-        try {
-            return auth.aprobarUsuario(authorization, id);
-        } catch (FeignException e) {
-            throw ErroresRemotos.traducir(e, "auth-service");
-        }
     }
 }

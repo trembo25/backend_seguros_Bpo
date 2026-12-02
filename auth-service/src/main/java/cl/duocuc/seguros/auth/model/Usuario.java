@@ -33,16 +33,18 @@ public class Usuario {
     @Column(nullable = false)
     private boolean activo = true;
 
-    @Column (nullable =  false)
-    @Setter 
+    @Column(nullable = false, length = 30)
+    @Setter
     private String estado = "PENDIENTE";
 
+    @Column(name = "clave_temporal", nullable = false)
+    @Setter
+    private boolean claveTemporal = false;
 
     @ManyToOne(optional = false, fetch = FetchType.EAGER)
     @JoinColumn(name = "id_rol")
     private Rol rol;
 
-    // Respuestas de las preguntas de seguridad (guardadas con hash, nunca en texto plano)
     @Column(name = "respuesta1_hash")
     private String respuesta1Hash;
 
@@ -65,5 +67,4 @@ public class Usuario {
         this.respuesta2Hash = r2;
         this.respuesta3Hash = r3;
     }
-
 }

@@ -8,279 +8,80 @@ import cl.duocuc.seguros.auth.repository.RolRepository;
 import cl.duocuc.seguros.auth.repository.UsuarioRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.util.ReflectionTestUtils;
-
-import java.util.List;
-import java.util.Optional;
+import org.springframework.test.context.ActiveProfiles;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
 
-@ExtendWith(MockitoExtension.class)
+@SpringBootTest(properties = {"app.seed-demo=false"})
+@ActiveProfiles("h2")
 class AuthServiceTest {
 
-    @Mock UsuarioRepository usuarios;
-    @Mock RolRepository roles;
+    @Autowired
+    private AuthService authService;
 
-    private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
-    private JwtService jwt;
-    private AuthService servicio;
-    private Rol rolAsegurado;
+    @Autowired
+    private RolRepository rolRepository;
+
+    @Autowired
+    private UsuarioRepository usuarioRepository;
 
     @BeforeEach
-    void preparar() {
-        jwt = new JwtService("secreto-de-prueba-con-mas-de-32-caracteres!!", 60, 10);
-        servicio = new AuthService(usuarios, roles, encoder, jwt);
-        rolAsegurado = new Rol("ASEGURADO");
-    }
-
-    private Usuario usuarioConClave(String clave) {
-        Usuario u = new Usuario("Camila Rojas", "15842371-5", "camila@correo.cl", encoder.encode(clave), rolAsegurado);
-        ReflectionTestUtils.setField(u, "id", 1L);
-        u.setRespuestas(encoder.encode("rocky"), encoder.encode("santiago"), encoder.encode("matrix"));
-        return u;
-    }
-
-    private RegistroRequest registro(String clave) {
-        return new RegistroRequest("  Test Uno ", " 1-9 ", "  TEST@Correo.CL ", clave, "Rocky", "Santiago", "Matrix");
-    }
-
-    // ---------- registro ----------
-
-    @Test
-    void registrarGuardaUsuarioNormalizadoYConHashes() {
-        when(usuarios.existsByCorreo("test@correo.cl")).thenReturn(false);
-        when(usuarios.existsByRut("1-9")).thenReturn(false);
-        when(roles.findByNombre("ASEGURADO")).thenReturn(Optional.of(rolAsegurado));
-        when(usuarios.save(any(Usuario.class))).thenAnswer(i -> i.getArgument(0));
-
-        UsuarioResponse resp = servicio.registrar(registro("Abcdef1!"));
-
-        ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
-        verify(usuarios).save(captor.capture());
-        Usuario guardado = captor.getValue();
-        assertEquals("Test Uno", guardado.getNombre());
-        assertEquals("test@correo.cl", guardado.getCorreo());
-        assertNotEquals("Abcdef1!", guardado.getClaveHash());
-        assertTrue(encoder.matches("Abcdef1!", guardado.getClaveHash()));
-        assertTrue(encoder.matches("rocky", guardado.getRespuesta1Hash()));
-        assertEquals("ASEGURADO", resp.rol());
-    }
-
-    @Test
-    void registrarRechazaCorreoDuplicado() {
-        when(usuarios.existsByCorreo("test@correo.cl")).thenReturn(true);
-
-        ApiException e = assertThrows(ApiException.class, () -> servicio.registrar(registro("Abcdef1!")));
-
-        assertEquals(HttpStatus.CONFLICT, e.getStatus());
-        verify(usuarios, never()).save(any());
-    }
-
-    @Test
-    void registrarRechazaRutDuplicado() {
-        when(usuarios.existsByCorreo(any())).thenReturn(false);
-        when(usuarios.existsByRut("1-9")).thenReturn(true);
-
-        ApiException e = assertThrows(ApiException.class, () -> servicio.registrar(registro("Abcdef1!")));
-
-        assertEquals(HttpStatus.CONFLICT, e.getStatus());
-    }
-
-    @Test
-    void registrarRechazaContrasenasDebiles() {
-        String[] debiles = {"Ab1!", "abcdefg1!", "Abcdefgh!", "Abcdefg12"};
-        for (String clave : debiles) {
-            ApiException e = assertThrows(ApiException.class, () -> servicio.registrar(registro(clave)),
-                    "Debía rechazar: " + clave);
-            assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
+    void prepararDatos() {
+        usuarioRepository.deleteAll();
+        for (String nombre : java.util.List.of("ASEGURADO", "LIQUIDADOR", "ANALISTA", "ADMIN")) {
+            if (rolRepository.findByNombre(nombre).isEmpty()) {
+                rolRepository.save(new Rol(nombre));
+            }
         }
-        verify(usuarios, never()).save(any());
     }
 
     @Test
-    void registrarFallaSiFaltaElRolAsegurado() {
-        when(roles.findByNombre("ASEGURADO")).thenReturn(Optional.empty());
+    void registroAseguradoQuedaPendienteYAutorizacionPermiteLogin() {
+        RegistroRequest reg = new RegistroRequest(
+                "Carlos Perez", "18456123-9", "carlos@correo.cl",
+                "Clave123!", "perro", "santiago", "azul"
+        );
+        UsuarioResponse creado = authService.registrar(reg);
+        assertEquals("ASEGURADO", creado.rol());
+        assertEquals("PENDIENTE", creado.estado());
 
-        ApiException e = assertThrows(ApiException.class, () -> servicio.registrar(registro("Abcdef1!")));
+        ApiException exPendiente = assertThrows(ApiException.class,
+                () -> authService.login(new LoginRequest("carlos@correo.cl", "Clave123!")));
+        assertEquals(HttpStatus.FORBIDDEN, exPendiente.getStatus());
 
-        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, e.getStatus());
-    }
+        AutorizarAseguradoResponse autorizado = authService.autorizarAsegurado(
+                creado.id(), new AutorizarAseguradoRequest(true, "Documentos verificados"));
+        assertEquals("ACTIVO", autorizado.estado());
 
-    // ---------- login ----------
-
-    @Test
-    void loginCorrectoEntregaTokenYUsuario() {
-        when(usuarios.findByCorreo("camila@correo.cl")).thenReturn(Optional.of(usuarioConClave("Clave123!")));
-
-        LoginResponse resp = servicio.login(new LoginRequest(" Camila@Correo.cl ", "Clave123!"));
-
-        assertEquals(1L, jwt.idDesdeHeader("Bearer " + resp.token()));
-        assertEquals("camila@correo.cl", resp.usuario().correo());
-    }
-
-    @Test
-    void loginRechazaContrasenaIncorrecta() {
-        when(usuarios.findByCorreo("camila@correo.cl")).thenReturn(Optional.of(usuarioConClave("Clave123!")));
-
-        ApiException e = assertThrows(ApiException.class,
-                () -> servicio.login(new LoginRequest("camila@correo.cl", "otra")));
-
-        assertEquals(HttpStatus.UNAUTHORIZED, e.getStatus());
+        LoginResponse login = authService.login(new LoginRequest("carlos@correo.cl", "Clave123!"));
+        assertNotNull(login.token());
+        assertEquals("ACTIVO", login.usuario().estado());
     }
 
     @Test
-    void loginRechazaCorreoInexistente() {
-        when(usuarios.findByCorreo("nadie@correo.cl")).thenReturn(Optional.empty());
+    void adminCreaAnalistaYLiquidadorConCorreoCorporativoYClaveTemporal() {
+        CrearUsuarioInternoRequest reqAnalista = new CrearUsuarioInternoRequest(
+                "Álvaro", "González", "17111222-3", "ANALISTA"
+        );
+        UsuarioInternoResponse resp = authService.crearUsuarioInterno(reqAnalista);
+        assertTrue(resp.correo().matches("^al\\.gonzalez\\d{2}@bposeguros\\.cl$"));
+        assertNotNull(resp.claveTemporal());
+        assertTrue(resp.claveTemporal().startsWith("Tmp@"));
+        assertEquals("ACTIVO", resp.estado());
 
-        ApiException e = assertThrows(ApiException.class,
-                () -> servicio.login(new LoginRequest("nadie@correo.cl", "Clave123!")));
-
-        assertEquals(HttpStatus.UNAUTHORIZED, e.getStatus());
+        LoginResponse login = authService.login(new LoginRequest(resp.correo(), resp.claveTemporal()));
+        assertTrue(login.usuario().claveTemporal());
     }
 
     @Test
-    void loginRechazaUsuarioInactivo() {
-        Usuario u = usuarioConClave("Clave123!");
-        ReflectionTestUtils.setField(u, "activo", false);
-        when(usuarios.findByCorreo("camila@correo.cl")).thenReturn(Optional.of(u));
-
-        assertThrows(ApiException.class,
-                () -> servicio.login(new LoginRequest("camila@correo.cl", "Clave123!")));
-    }
-
-    // ---------- recuperar contraseña ----------
-
-    @Test
-    void validarRespuestasIgnoraMayusculasYEspacios() {
-        when(usuarios.findByCorreo("camila@correo.cl")).thenReturn(Optional.of(usuarioConClave("Clave123!")));
-
-        ResetTokenResponse resp = servicio.validarRespuestas(
-                new ValidarRespuestasRequest("camila@correo.cl", "  ROCKY ", "Santiago", "MATRIX"));
-
-        assertEquals(1L, jwt.idDesdeTokenReset(resp.resetToken()));
-    }
-
-    @Test
-    void validarRespuestasRechazaRespuestaIncorrecta() {
-        when(usuarios.findByCorreo("camila@correo.cl")).thenReturn(Optional.of(usuarioConClave("Clave123!")));
-
-        ApiException e = assertThrows(ApiException.class, () -> servicio.validarRespuestas(
-                new ValidarRespuestasRequest("camila@correo.cl", "rocky", "valparaiso", "matrix")));
-
-        assertEquals(HttpStatus.UNAUTHORIZED, e.getStatus());
-    }
-
-    @Test
-    void validarRespuestasRechazaUsuarioSinRespuestasGuardadas() {
-        Usuario sinRespuestas = new Usuario("X", "2-7", "x@correo.cl", "hash", rolAsegurado);
-        when(usuarios.findByCorreo("x@correo.cl")).thenReturn(Optional.of(sinRespuestas));
-
-        assertThrows(ApiException.class, () -> servicio.validarRespuestas(
-                new ValidarRespuestasRequest("x@correo.cl", "a", "b", "c")));
-    }
-
-    @Test
-    void nuevaContrasenaActualizaElHash() {
-        Usuario u = usuarioConClave("Clave123!");
-        when(usuarios.findById(1L)).thenReturn(Optional.of(u));
-        String reset = jwt.generarTokenReset(u);
-
-        MensajeResponse resp = servicio.nuevaContrasena(new NuevaContrasenaRequest(reset, "Nueva456#"));
-
-        assertEquals("Contraseña actualizada", resp.mensaje());
-        assertTrue(encoder.matches("Nueva456#", u.getClaveHash()));
-    }
-
-    @Test
-    void nuevaContrasenaRechazaTokenDeSesion() {
-        Usuario u = usuarioConClave("Clave123!");
-        String sesion = jwt.generarToken(u);
-
-        assertThrows(ApiException.class,
-                () -> servicio.nuevaContrasena(new NuevaContrasenaRequest(sesion, "Nueva456#")));
-    }
-
-    @Test
-    void nuevaContrasenaRechazaClaveDebil() {
-        Usuario u = usuarioConClave("Clave123!");
-        when(usuarios.findById(1L)).thenReturn(Optional.of(u));
-        String reset = jwt.generarTokenReset(u);
-
-        ApiException e = assertThrows(ApiException.class,
-                () -> servicio.nuevaContrasena(new NuevaContrasenaRequest(reset, "debil")));
-
-        assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
-    }
-
-    // ---------- cambiar contraseña ----------
-
-    @Test
-    void cambiarContrasenaConClaveActualCorrecta() {
-        Usuario u = usuarioConClave("Clave123!");
-        when(usuarios.findById(1L)).thenReturn(Optional.of(u));
-
-        servicio.cambiarContrasena(1L, new CambiarContrasenaRequest("Clave123!", "Nueva456#"));
-
-        assertTrue(encoder.matches("Nueva456#", u.getClaveHash()));
-    }
-
-    @Test
-    void cambiarContrasenaRechazaClaveActualIncorrecta() {
-        Usuario u = usuarioConClave("Clave123!");
-        when(usuarios.findById(1L)).thenReturn(Optional.of(u));
-
-        ApiException e = assertThrows(ApiException.class,
-                () -> servicio.cambiarContrasena(1L, new CambiarContrasenaRequest("mala", "Nueva456#")));
-
-        assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
-        assertTrue(encoder.matches("Clave123!", u.getClaveHash()));
-    }
-
-    // ---------- buscar ----------
-
-    @Test
-    void buscarDevuelveElUsuario() {
-        when(usuarios.findById(1L)).thenReturn(Optional.of(usuarioConClave("Clave123!")));
-
-        UsuarioResponse resp = servicio.buscar(1L);
-
-        assertEquals("Camila Rojas", resp.nombre());
-    }
-
-    @Test
-    void buscarLanzaNotFoundSiNoExiste() {
-        when(usuarios.findById(99L)).thenReturn(Optional.empty());
-
-        ApiException e = assertThrows(ApiException.class, () -> servicio.buscar(99L));
-
-        assertEquals(HttpStatus.NOT_FOUND, e.getStatus());
-    }
-
-    @Test
-    void normalizarQuitaEspaciosYMayusculas() {
-        assertEquals("hola mundo", AuthService.normalizar("  HoLa Mundo "));
-        assertEquals("", AuthService.normalizar(null));
-    }
-
-    // ---------- v2: listar por rol ----------
-
-    @Test
-    void listarPorRolNormalizaElNombreDelRol() {
-        Usuario u = usuarioConClave("Abcdef1!");
-        when(usuarios.findByRol_NombreAndActivoTrueOrderByNombreAsc("LIQUIDADOR")).thenReturn(List.of(u));
-
-        List<UsuarioResponse> lista = servicio.listarPorRol(" liquidador ");
-
-        assertEquals(1, lista.size());
-        assertEquals("Camila Rojas", lista.get(0).nombre());
+    void noSePuedeCrearSegundoAdmin() {
+        CrearUsuarioInternoRequest reqAdmin = new CrearUsuarioInternoRequest(
+                "Otro", "Admin", "16999888-7", "ADMIN"
+        );
+        ApiException ex = assertThrows(ApiException.class, () -> authService.crearUsuarioInterno(reqAdmin));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
     }
 }

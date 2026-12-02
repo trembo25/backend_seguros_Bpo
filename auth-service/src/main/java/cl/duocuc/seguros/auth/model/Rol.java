@@ -22,5 +22,4 @@ public class Rol {
     public Rol(String nombre) {
         this.nombre = nombre;
     }
-
 }

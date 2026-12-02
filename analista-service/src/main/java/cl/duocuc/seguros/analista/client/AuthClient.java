@@ -1,16 +1,13 @@
 package cl.duocuc.seguros.analista.client;
 
+import cl.duocuc.seguros.analista.dto.AutorizarAseguradoRequest;
+import cl.duocuc.seguros.analista.dto.AutorizarAseguradoResponse;
 import cl.duocuc.seguros.analista.dto.UsuarioRemoto;
 import org.springframework.cloud.openfeign.FeignClient;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-// Feign busca "auth-service" en Eureka. El token del analista se reenvia tal cual.
 @FeignClient(name = "auth-service")
 public interface AuthClient {
 
@@ -21,7 +18,8 @@ public interface AuthClient {
     @GetMapping("/auth/usuarios/pendientes")
     List<UsuarioRemoto> usuariosPendientes(@RequestHeader("Authorization") String authorization);
 
-    @PutMapping("/auth/usuarios/{id}/aprobar")
-    UsuarioRemoto aprobarUsuario(@RequestHeader("Authorization") String authorization,
-                                 @PathVariable("id") Long id);
+    @PutMapping("/auth/usuarios/{id}/autorizar")
+    AutorizarAseguradoResponse autorizarUsuario(@RequestHeader("Authorization") String authorization,
+                                                @PathVariable("id") Long id,
+                                                @RequestBody AutorizarAseguradoRequest request);
 }

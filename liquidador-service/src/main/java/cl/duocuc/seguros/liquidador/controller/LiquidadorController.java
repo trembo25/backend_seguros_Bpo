@@ -6,7 +6,6 @@ import cl.duocuc.seguros.liquidador.security.TokenService;
 import cl.duocuc.seguros.liquidador.service.LiquidadorService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -28,8 +27,6 @@ public class LiquidadorController {
     }
 
     @Operation(summary = "Listar mis siniestros, con filtro opcional por estado")
-    @ApiResponse(responseCode = "200", description = "Lista de siniestros asignados")
-    @ApiResponse(responseCode = "403", description = "El token no es de un liquidador")
     @GetMapping
     public List<SiniestroResumen> listar(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String auth,
                                          @RequestParam(required = false) EstadoSiniestro estado) {
@@ -37,9 +34,6 @@ public class LiquidadorController {
     }
 
     @Operation(summary = "Detalle de un siniestro asignado")
-    @ApiResponse(responseCode = "200", description = "Detalle con documentos")
-    @ApiResponse(responseCode = "403", description = "No esta asignado a este liquidador")
-    @ApiResponse(responseCode = "404", description = "Siniestro no encontrado")
     @GetMapping("/{numero}")
     public SiniestroDetalle detalle(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String auth,
                                     @PathVariable String numero) {
@@ -47,9 +41,6 @@ public class LiquidadorController {
     }
 
     @Operation(summary = "Crear un siniestro a nombre de un asegurado")
-    @ApiResponse(responseCode = "201", description = "Siniestro creado")
-    @ApiResponse(responseCode = "400", description = "El usuario no es asegurado")
-    @ApiResponse(responseCode = "404", description = "El asegurado no existe")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public SiniestroDetalle crear(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String auth,
@@ -58,8 +49,6 @@ public class LiquidadorController {
     }
 
     @Operation(summary = "Cambiar el estado del siniestro")
-    @ApiResponse(responseCode = "200", description = "Estado actualizado")
-    @ApiResponse(responseCode = "409", description = "El siniestro ya esta cerrado")
     @PutMapping("/{numero}/estado")
     public SiniestroDetalle cambiarEstado(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String auth,
                                           @PathVariable String numero,
@@ -67,9 +56,7 @@ public class LiquidadorController {
         return servicio.cambiarEstado(tokens.exigirLiquidador(auth).idUsuario(), numero, r.estado());
     }
 
-    @Operation(summary = "Solicitar un documento al asegurado (pasa a DOCUMENTACION_PENDIENTE)")
-    @ApiResponse(responseCode = "201", description = "Documento solicitado")
-    @ApiResponse(responseCode = "409", description = "El siniestro ya esta cerrado")
+    @Operation(summary = "Solicitar un documento al asegurado")
     @PostMapping("/{numero}/documentos")
     @ResponseStatus(HttpStatus.CREATED)
     public DocumentoResponse solicitarDocumento(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String auth,
@@ -79,8 +66,6 @@ public class LiquidadorController {
     }
 
     @Operation(summary = "Marcar un documento como recibido")
-    @ApiResponse(responseCode = "200", description = "Documento recibido")
-    @ApiResponse(responseCode = "404", description = "Documento no encontrado")
     @PutMapping("/{numero}/documentos/{idDocumento}/recibido")
     public SiniestroDetalle marcarRecibido(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String auth,
                                            @PathVariable String numero,
@@ -89,8 +74,6 @@ public class LiquidadorController {
     }
 
     @Operation(summary = "Eliminar una solicitud de documento")
-    @ApiResponse(responseCode = "200", description = "Documento eliminado")
-    @ApiResponse(responseCode = "404", description = "Documento no encontrado")
     @DeleteMapping("/{numero}/documentos/{idDocumento}")
     public SiniestroDetalle eliminarDocumento(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String auth,
                                               @PathVariable String numero,

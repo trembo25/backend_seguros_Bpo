@@ -13,7 +13,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Year;
 import java.util.List;
 import java.util.UUID;
 
@@ -30,105 +29,85 @@ public class LiquidadorService {
 
     @Transactional(readOnly = true)
     public List<SiniestroResumen> listar(Long idLiquidador, EstadoSiniestro estado) {
-        List<Siniestro> lista = estado == null
-                ? siniestros.findByIdLiquidadorOrderByFechaCreacionDescIdDesc(idLiquidador)
-                : siniestros.findByIdLiquidadorAndEstadoOrderByFechaCreacionDescIdDesc(idLiquidador, estado);
+        List<Siniestro> lista = (estado == null)
+                ? siniestros.findByIdLiquidadorOrderByFechaSiniestroDesc(idLiquidador)
+                : siniestros.findByIdLiquidadorAndEstadoOrderByFechaSiniestroDesc(idLiquidador, estado);
         return lista.stream().map(SiniestroResumen::de).toList();
     }
 
     @Transactional(readOnly = true)
     public SiniestroDetalle detalle(Long idLiquidador, String numero) {
-        return SiniestroDetalle.de(propio(idLiquidador, numero));
-    }
-
-    // El liquidador abre un siniestro a nombre de un asegurado (se valida contra auth-service)
-    @Transactional
-    public SiniestroDetalle crear(Long idLiquidador, String authorization, CrearSiniestroRequest r) {
-        UsuarioRemoto asegurado = buscarAsegurado(authorization, r.idAsegurado());
-
-        Siniestro s = siniestros.save(new Siniestro("TMP-" + UUID.randomUUID(), asegurado.id(),
-                asegurado.nombre(), idLiquidador, r.tipo().trim(), r.descripcion()));
-        s.setNumero(generarNumero(s.getId()));
+        Siniestro s = buscarAsignado(idLiquidador, numero);
         return SiniestroDetalle.de(s);
     }
 
-    public static String generarNumero(Long id) {
-        return "SIN-" + Year.now().getValue() + "-" + String.format("%04d", id);
-    }
-
-    private UsuarioRemoto buscarAsegurado(String authorization, Long id) {
+    @Transactional
+    public SiniestroDetalle crear(Long idLiquidador, String authorization, CrearSiniestroRequest r) {
         UsuarioRemoto u;
         try {
-            u = auth.usuarioPorId(authorization, id);
+            u = auth.usuarioPorId(authorization, r.idAsegurado());
         } catch (FeignException.NotFound e) {
             throw new ApiException(HttpStatus.NOT_FOUND, "El asegurado no existe");
         } catch (FeignException e) {
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "No se pudo consultar auth-service");
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "Error al consultar auth-service");
         }
         if (!"ASEGURADO".equals(u.rol())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "El usuario indicado no es un asegurado");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "El usuario indicado no es asegurado");
         }
-        return u;
+        String numero = "SIN-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        Siniestro s = new Siniestro(numero, r.tipo().trim(), r.descripcion().trim(),
+                r.fechaSiniestro(), r.idAsegurado(), idLiquidador);
+        return SiniestroDetalle.de(siniestros.save(s));
     }
 
     @Transactional
-    public SiniestroDetalle cambiarEstado(Long idLiquidador, String numero, EstadoSiniestro nuevo) {
-        Siniestro s = propio(idLiquidador, numero);
-        if (s.getEstado() == EstadoSiniestro.LIQUIDADO || s.getEstado() == EstadoSiniestro.RECHAZADO) {
+    public SiniestroDetalle cambiarEstado(Long idLiquidador, String numero, EstadoSiniestro nuevoEstado) {
+        Siniestro s = buscarAsignado(idLiquidador, numero);
+        if (s.estaCerrado()) {
             throw new ApiException(HttpStatus.CONFLICT, "El siniestro ya está cerrado");
         }
-        s.setEstado(nuevo);
-        return SiniestroDetalle.de(s);
+        s.setEstado(nuevoEstado);
+        return SiniestroDetalle.de(siniestros.save(s));
     }
 
-    // Pide un documento al asegurado: el siniestro pasa a DOCUMENTACION_PENDIENTE
     @Transactional
     public DocumentoResponse solicitarDocumento(Long idLiquidador, String numero, SolicitarDocumentoRequest r) {
-        Siniestro s = propio(idLiquidador, numero);
-        if (s.getEstado() == EstadoSiniestro.LIQUIDADO || s.getEstado() == EstadoSiniestro.RECHAZADO) {
+        Siniestro s = buscarAsignado(idLiquidador, numero);
+        if (s.estaCerrado()) {
             throw new ApiException(HttpStatus.CONFLICT, "El siniestro ya está cerrado");
         }
-        DocumentoSolicitado d = s.solicitarDocumento(r.nombre().trim(), r.mensaje());
+        DocumentoSolicitado doc = s.agregarDocumento(r.nombre().trim(), r.descripcion());
         s.setEstado(EstadoSiniestro.DOCUMENTACION_PENDIENTE);
-        siniestros.flush();
-        return DocumentoResponse.de(d);
+        siniestros.save(s);
+        return DocumentoResponse.de(doc);
     }
 
-    // Marca un documento como recibido; si no queda ninguno pendiente, vuelve a EN_REVISION
     @Transactional
     public SiniestroDetalle marcarRecibido(Long idLiquidador, String numero, Long idDocumento) {
-        Siniestro s = propio(idLiquidador, numero);
-        DocumentoSolicitado d = s.getDocumentos().stream()
-                .filter(x -> x.getId().equals(idDocumento))
+        Siniestro s = buscarAsignado(idLiquidador, numero);
+        DocumentoSolicitado doc = s.getDocumentos().stream()
+                .filter(d -> d.getId().equals(idDocumento))
                 .findFirst()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Documento no encontrado"));
-        d.setRecibido(true);
-        if (s.getEstado() == EstadoSiniestro.DOCUMENTACION_PENDIENTE && !s.tieneDocumentosPendientes()) {
-            s.setEstado(EstadoSiniestro.EN_REVISION);
-        }
-        return SiniestroDetalle.de(s);
+        doc.setRecibido(true);
+        return SiniestroDetalle.de(siniestros.save(s));
     }
 
-    // Elimina una solicitud de documento (por ejemplo, si se pidió por error)
     @Transactional
     public SiniestroDetalle eliminarDocumento(Long idLiquidador, String numero, Long idDocumento) {
-        Siniestro s = propio(idLiquidador, numero);
-        boolean existe = s.getDocumentos().removeIf(x -> x.getId().equals(idDocumento));
-        if (!existe) {
+        Siniestro s = buscarAsignado(idLiquidador, numero);
+        boolean eliminado = s.getDocumentos().removeIf(d -> d.getId().equals(idDocumento));
+        if (!eliminado) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Documento no encontrado");
         }
-        if (s.getEstado() == EstadoSiniestro.DOCUMENTACION_PENDIENTE && !s.tieneDocumentosPendientes()) {
-            s.setEstado(EstadoSiniestro.EN_REVISION);
-        }
-        return SiniestroDetalle.de(s);
+        return SiniestroDetalle.de(siniestros.save(s));
     }
 
-    // Un liquidador solo ve y modifica los siniestros que tiene asignados
-    private Siniestro propio(Long idLiquidador, String numero) {
+    private Siniestro buscarAsignado(Long idLiquidador, String numero) {
         Siniestro s = siniestros.findByNumero(numero)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Siniestro no encontrado"));
         if (!s.getIdLiquidador().equals(idLiquidador)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "El siniestro no está asignado a este liquidador");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Este siniestro no está asignado a ti");
         }
         return s;
     }

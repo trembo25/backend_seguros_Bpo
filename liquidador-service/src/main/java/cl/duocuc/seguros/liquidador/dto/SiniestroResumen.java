@@ -4,11 +4,17 @@ import cl.duocuc.seguros.liquidador.model.Siniestro;
 
 import java.time.LocalDate;
 
-// Fila del panel del liquidador
-public record SiniestroResumen(String numero, String nombreAsegurado, String tipo, String estado, LocalDate fechaCreacion) {
-
+public record SiniestroResumen(
+        String numero,
+        String tipo,
+        String descripcion,
+        LocalDate fechaSiniestro,
+        String estado,
+        Long idAsegurado,
+        Long idLiquidador
+) {
     public static SiniestroResumen de(Siniestro s) {
-        return new SiniestroResumen(s.getNumero(), s.getNombreAsegurado(), s.getTipo(),
-                s.getEstado().name(), s.getFechaCreacion());
+        return new SiniestroResumen(s.getNumero(), s.getTipo(), s.getDescripcion(),
+                s.getFechaSiniestro(), s.getEstado().name(), s.getIdAsegurado(), s.getIdLiquidador());
     }
 }

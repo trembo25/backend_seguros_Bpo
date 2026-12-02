@@ -1,15 +1,10 @@
-# ---------- Etapa 1: compilar con Maven (los tests se corren aparte con mvn test) ----------
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM eclipse-temurin:21-jdk-alpine AS build
 WORKDIR /app
 COPY pom.xml .
-RUN mvn -B -q dependency:go-offline
 COPY src ./src
-RUN mvn -B -q package -DskipTests
+RUN apk add --no-cache maven && mvn clean package -DskipTests
 
-# ---------- Etapa 2: imagen liviana solo con el JRE y el .jar ----------
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-COPY --from=build /app/target/api-gateway-2.0.0.jar app.jar
-EXPOSE 8090
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
+COPY --from=build /app/target/*.jar app.jar
+ENTRYPOINT ["java", "-jar", "app.jar"]

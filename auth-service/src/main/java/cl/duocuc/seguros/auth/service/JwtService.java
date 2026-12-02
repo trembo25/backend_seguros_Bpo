@@ -31,7 +31,6 @@ public class JwtService {
         this.minutosReset = minutosReset;
     }
 
-    // Token de sesión: lleva el id, el rol y el nombre (los otros servicios lo usan para autorizar)
     public String generarToken(Usuario u) {
         Instant ahora = Instant.now();
         return Jwts.builder()
@@ -45,7 +44,6 @@ public class JwtService {
                 .compact();
     }
 
-    // Token corto para el paso "nueva contraseña" después de responder las preguntas
     public String generarTokenReset(Usuario u) {
         Instant ahora = Instant.now();
         return Jwts.builder()
@@ -65,7 +63,6 @@ public class JwtService {
         }
     }
 
-    // Lee el id de usuario desde el header "Authorization: Bearer xxx" (solo tokens de sesión)
     public Long idDesdeHeader(String authorization) {
         if (authorization == null || !authorization.startsWith("Bearer ")) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Falta el token de autorización");
@@ -77,13 +74,11 @@ public class JwtService {
         return Long.valueOf(claims.getSubject());
     }
 
-    // Lee el rol desde el header (solo tokens de sesión)
     public String rolDesdeHeader(String authorization) {
-        idDesdeHeader(authorization); // valida formato, firma, expiración y tipo
+        idDesdeHeader(authorization);
         return leer(authorization.substring(7)).get("rol", String.class);
     }
 
-    // Lee el id de usuario desde un token de recuperación
     public Long idDesdeTokenReset(String token) {
         Claims claims = leer(token);
         if (!"reset".equals(claims.get("tipo", String.class))) {

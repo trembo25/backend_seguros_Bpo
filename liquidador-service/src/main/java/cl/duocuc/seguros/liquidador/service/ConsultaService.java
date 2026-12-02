@@ -16,8 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-// v2: lecturas para el asegurado (via usuario-service) y para el analista (via analista-service).
-// liquidador-service sigue siendo el UNICO dueno de la tabla siniestros.
 @Service
 public class ConsultaService {
 
@@ -29,63 +27,56 @@ public class ConsultaService {
         this.auth = auth;
     }
 
-    // ---------- asegurado ----------
-
     @Transactional(readOnly = true)
     public List<SiniestroResumen> siniestrosDelAsegurado(Long idAsegurado) {
-        return siniestros.findByIdAseguradoOrderByFechaCreacionDescIdDesc(idAsegurado)
+        return siniestros.findByIdAseguradoOrderByFechaSiniestroDesc(idAsegurado)
                 .stream().map(SiniestroResumen::de).toList();
     }
 
-    // Un asegurado solo puede ver el detalle de un siniestro que sea suyo
     @Transactional(readOnly = true)
     public SiniestroDetalle detalleDelAsegurado(Long idAsegurado, String numero) {
-        Siniestro s = buscar(numero);
+        Siniestro s = siniestros.findByNumero(numero)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Siniestro no encontrado"));
         if (!s.getIdAsegurado().equals(idAsegurado)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "El siniestro no pertenece a este asegurado");
+            throw new ApiException(HttpStatus.FORBIDDEN, "El siniestro no pertenece al asegurado");
         }
         return SiniestroDetalle.de(s);
     }
 
-    // ---------- analista ----------
-
     @Transactional(readOnly = true)
     public List<SiniestroAnalista> todos(EstadoSiniestro estado) {
-        List<Siniestro> lista = estado == null
-                ? siniestros.findAllByOrderByFechaCreacionDescIdDesc()
-                : siniestros.findByEstadoOrderByFechaCreacionDescIdDesc(estado);
+        List<Siniestro> lista = (estado == null)
+                ? siniestros.findAllByOrderByFechaSiniestroDesc()
+                : siniestros.findByEstadoOrderByFechaSiniestroDesc(estado);
         return lista.stream().map(SiniestroAnalista::de).toList();
     }
 
     @Transactional(readOnly = true)
     public SiniestroDetalle detalleAnalista(String numero) {
-        return SiniestroDetalle.de(buscar(numero));
+        Siniestro s = siniestros.findByNumero(numero)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Siniestro no encontrado"));
+        return SiniestroDetalle.de(s);
     }
 
-    // Reasigna el siniestro a otro liquidador (se valida contra auth-service que sea LIQUIDADOR)
     @Transactional
     public SiniestroAnalista reasignar(String authorization, String numero, Long idLiquidador) {
-        Siniestro s = buscar(numero);
-        if (s.getEstado() == EstadoSiniestro.LIQUIDADO || s.getEstado() == EstadoSiniestro.RECHAZADO) {
+        Siniestro s = siniestros.findByNumero(numero)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Siniestro no encontrado"));
+        if (s.estaCerrado()) {
             throw new ApiException(HttpStatus.CONFLICT, "El siniestro ya está cerrado");
         }
         UsuarioRemoto u;
         try {
             u = auth.usuarioPorId(authorization, idLiquidador);
         } catch (FeignException.NotFound e) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "El liquidador no existe");
+            throw new ApiException(HttpStatus.NOT_FOUND, "Liquidador no encontrado");
         } catch (FeignException e) {
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "No se pudo consultar auth-service");
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "Error al consultar auth-service");
         }
         if (!"LIQUIDADOR".equals(u.rol())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "El usuario indicado no es un liquidador");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "El usuario indicado no es liquidador");
         }
         s.setIdLiquidador(idLiquidador);
-        return SiniestroAnalista.de(s);
-    }
-
-    private Siniestro buscar(String numero) {
-        return siniestros.findByNumero(numero)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Siniestro no encontrado"));
+        return SiniestroAnalista.de(siniestros.save(s));
     }
 }

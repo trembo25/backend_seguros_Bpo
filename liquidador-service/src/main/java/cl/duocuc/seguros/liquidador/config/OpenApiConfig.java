@@ -9,16 +9,14 @@ import io.swagger.v3.oas.models.servers.Server;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-// Configuracion de Swagger: titulo, boton "Authorize" para pegar el JWT y servidor relativo
-// (el servidor "/" hace que "Try it out" funcione igual entrando directo o por el gateway)
 @Configuration
 public class OpenApiConfig {
 
     @Bean
     public OpenAPI openApi() {
         return new OpenAPI()
-                .info(new Info().title("liquidador-service").version("2.0.0")
-                        .description("Gestion de siniestros del liquidador y consultas para asegurado y analista"))
+                .info(new Info().title("liquidador-service").version("3.0.0")
+                        .description("Gestion de siniestros y documentos solicitados"))
                 .addServersItem(new Server().url("/"))
                 .components(new Components().addSecuritySchemes("bearerAuth",
                         new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")))

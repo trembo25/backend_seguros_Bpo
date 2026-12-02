@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 
-// Solo LEE los tokens que emite auth-service (mismo secreto). No genera tokens.
 @Service
 public class TokenService {
 
@@ -40,21 +39,14 @@ public class TokenService {
                 claims.get("rol", String.class), claims.get("nombre", String.class));
     }
 
-    // Devuelve la sesión solo si el usuario es LIQUIDADOR
     public Sesion exigirLiquidador(String authorization) {
-        Sesion s = leerSesion(authorization);
-        if (!"LIQUIDADOR".equals(s.rol())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Solo un liquidador puede realizar esta acción");
-        }
-        return s;
+        return exigirRol(authorization, "LIQUIDADOR", "Solo un liquidador puede realizar esta acción");
     }
 
-    // Devuelve la sesion solo si el usuario es ASEGURADO
     public Sesion exigirAsegurado(String authorization) {
         return exigirRol(authorization, "ASEGURADO", "Solo un asegurado puede realizar esta acción");
     }
 
-    // Devuelve la sesion solo si el usuario es ANALISTA
     public Sesion exigirAnalista(String authorization) {
         return exigirRol(authorization, "ANALISTA", "Solo un analista puede realizar esta acción");
     }

@@ -1,6 +1,4 @@
-# Seguros BPO v2 - levantar todo:  docker compose up --build
-# Orden: mysql -> eureka -> auth / liquidador / usuario / analista -> api-gateway
-name: seguros-bpo-v2
+name: seguros-bpo-v3
 
 x-servicio: &servicio
   restart: unless-stopped
@@ -18,12 +16,11 @@ services:
       MYSQL_PASSWORD: ${DB_PASSWORD}
       TZ: America/Santiago
     ports:
-      - "3307:3306"          # 3307 en tu PC para no chocar con un MySQL local
+      - "3307:3306"
     volumes:
       - mysql-datos:/var/lib/mysql
       - ./mysql-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      # Por TCP: durante la inicializacion MySQL no escucha en red, asi esperamos a que termine init.sql
       test: ["CMD-SHELL", "mysql -h 127.0.0.1 -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} -e 'USE liquidador_db' >/dev/null 2>&1"]
       interval: 5s
       timeout: 5s
@@ -55,7 +52,7 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       EUREKA_URL: http://eureka-server:8761/eureka/
     ports:
-      - "8081:8081"          # opcional: Swagger directo
+      - "8081:8081"
     depends_on:
       mysql:
         condition: service_healthy
@@ -80,19 +77,6 @@ services:
       eureka-server:
         condition: service_healthy
 
-  usuario-service:
-    <<: *servicio
-    build: ./usuario-service
-    container_name: bpo-usuario
-    environment:
-      JWT_SECRET: ${JWT_SECRET}
-      EUREKA_URL: http://eureka-server:8761/eureka/
-    ports:
-      - "8083:8083"
-    depends_on:
-      eureka-server:
-        condition: service_healthy
-
   analista-service:
     <<: *servicio
     build: ./analista-service
@@ -113,15 +97,13 @@ services:
     environment:
       EUREKA_URL: http://eureka-server:8761/eureka/
     ports:
-      - "8090:8090"          # la app Android usa http://10.0.2.2:8090/
+      - "8090:8090"
     depends_on:
       eureka-server:
         condition: service_healthy
       auth-service:
         condition: service_started
       liquidador-service:
-        condition: service_started
-      usuario-service:
         condition: service_started
       analista-service:
         condition: service_started
