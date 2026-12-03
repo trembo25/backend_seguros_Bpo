@@ -193,6 +193,36 @@ public class AuthService {
         return new MensajeResponse("Contraseña actualizada");
     }
 
+    @Transactional
+    public UsuarioResponse actualizarPerfil(Long idUsuario, ActualizarPerfilRequest r) {
+        Usuario u = usuarios.findById(idUsuario)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+
+        if (r.nombre() != null && !r.nombre().trim().isEmpty()) {
+            u.setNombre(r.nombre().trim());
+        }
+
+        if (r.correo() != null && !r.correo().trim().isEmpty()) {
+            String nuevoCorreo = r.correo().trim().toLowerCase(Locale.ROOT);
+            if (!nuevoCorreo.equalsIgnoreCase(u.getCorreo())) {
+                if (!"ASEGURADO".equals(u.getRol().getNombre())) {
+                    throw new ApiException(HttpStatus.FORBIDDEN,
+                            "No está permitido modificar el correo corporativo");
+                }
+                if (usuarios.existsByCorreo(nuevoCorreo)) {
+                    throw new ApiException(HttpStatus.CONFLICT, "El correo ingresado ya está registrado");
+                }
+                u.setCorreo(nuevoCorreo);
+            }
+        }
+
+        if (r.foto() != null) {
+            u.setFoto(r.foto().isBlank() ? null : r.foto());
+        }
+
+        return UsuarioResponse.de(usuarios.save(u));
+    }
+
     @Transactional(readOnly = true)
     public UsuarioResponse buscar(Long id) {
         return usuarios.findById(id)

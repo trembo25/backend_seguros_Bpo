@@ -106,7 +106,7 @@ public class LiquidadorService {
     private Siniestro buscarAsignado(Long idLiquidador, String numero) {
         Siniestro s = siniestros.findByNumero(numero)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Siniestro no encontrado"));
-        if (!s.getIdLiquidador().equals(idLiquidador)) {
+        if (s.getIdLiquidador() == null || !s.getIdLiquidador().equals(idLiquidador)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Este siniestro no está asignado a ti");
         }
         return s;

@@ -1,9 +1,6 @@
 package cl.duocuc.seguros.liquidador.controller;
 
-import cl.duocuc.seguros.liquidador.dto.AsignarLiquidadorRequest;
-import cl.duocuc.seguros.liquidador.dto.SiniestroAnalista;
-import cl.duocuc.seguros.liquidador.dto.SiniestroDetalle;
-import cl.duocuc.seguros.liquidador.dto.SiniestroResumen;
+import cl.duocuc.seguros.liquidador.dto.*;
 import cl.duocuc.seguros.liquidador.model.EstadoSiniestro;
 import cl.duocuc.seguros.liquidador.security.TokenService;
 import cl.duocuc.seguros.liquidador.service.ConsultaService;
@@ -11,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -26,6 +24,14 @@ public class ConsultaController {
     public ConsultaController(ConsultaService servicio, TokenService tokens) {
         this.servicio = servicio;
         this.tokens = tokens;
+    }
+
+    @Operation(summary = "Crear un siniestro como asegurado (estado inicial PENDIENTE)")
+    @PostMapping("/asegurado/siniestros")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SiniestroDetalle crearAsegurado(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String auth,
+                                           @Valid @RequestBody CrearSiniestroAseguradoRequest r) {
+        return servicio.crearPorAsegurado(tokens.exigirAsegurado(auth).idUsuario(), r);
     }
 
     @Operation(summary = "Siniestros del asegurado de la sesion (solo ASEGURADO)")
@@ -55,6 +61,15 @@ public class ConsultaController {
                                             @PathVariable String numero) {
         tokens.exigirAnalista(auth);
         return servicio.detalleAnalista(numero);
+    }
+
+    @Operation(summary = "Confirmar o rechazar datos de un siniestro pendiente (solo ANALISTA)")
+    @PutMapping("/analista/siniestros/{numero}/confirmar")
+    public SiniestroAnalista confirmar(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String auth,
+                                       @PathVariable String numero,
+                                       @RequestBody(required = false) ConfirmarSiniestroRequest r) {
+        tokens.exigirAnalista(auth);
+        return servicio.confirmarAnalista(numero, r);
     }
 
     @Operation(summary = "Reasignar el siniestro a otro liquidador (solo ANALISTA)")

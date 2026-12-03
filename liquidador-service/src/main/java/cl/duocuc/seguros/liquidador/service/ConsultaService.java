@@ -2,9 +2,7 @@ package cl.duocuc.seguros.liquidador.service;
 
 import cl.duocuc.seguros.liquidador.client.AuthClient;
 import cl.duocuc.seguros.liquidador.client.UsuarioRemoto;
-import cl.duocuc.seguros.liquidador.dto.SiniestroAnalista;
-import cl.duocuc.seguros.liquidador.dto.SiniestroDetalle;
-import cl.duocuc.seguros.liquidador.dto.SiniestroResumen;
+import cl.duocuc.seguros.liquidador.dto.*;
 import cl.duocuc.seguros.liquidador.exception.ApiException;
 import cl.duocuc.seguros.liquidador.model.EstadoSiniestro;
 import cl.duocuc.seguros.liquidador.model.Siniestro;
@@ -15,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class ConsultaService {
@@ -25,6 +24,15 @@ public class ConsultaService {
     public ConsultaService(SiniestroRepository siniestros, AuthClient auth) {
         this.siniestros = siniestros;
         this.auth = auth;
+    }
+
+    @Transactional
+    public SiniestroDetalle crearPorAsegurado(Long idAsegurado, CrearSiniestroAseguradoRequest r) {
+        String numero = "SIN-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        Siniestro s = new Siniestro(numero, r.tipo().trim(), r.descripcion().trim(),
+                r.fechaSiniestro(), idAsegurado, null);
+        s.setEstado(EstadoSiniestro.PENDIENTE);
+        return SiniestroDetalle.de(siniestros.save(s));
     }
 
     @Transactional(readOnly = true)
@@ -59,11 +67,29 @@ public class ConsultaService {
     }
 
     @Transactional
+    public SiniestroAnalista confirmarAnalista(String numero, ConfirmarSiniestroRequest r) {
+        Siniestro s = siniestros.findByNumero(numero)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Siniestro no encontrado"));
+        if (s.estaCerrado()) {
+            throw new ApiException(HttpStatus.CONFLICT, "El siniestro ya está cerrado");
+        }
+        if (s.getEstado() != EstadoSiniestro.PENDIENTE) {
+            throw new ApiException(HttpStatus.CONFLICT, "Solo se pueden confirmar siniestros en estado PENDIENTE");
+        }
+        boolean aprobado = (r == null || r.aprobado() == null) || Boolean.TRUE.equals(r.aprobado());
+        s.setEstado(aprobado ? EstadoSiniestro.CONFIRMADO : EstadoSiniestro.RECHAZADO);
+        return SiniestroAnalista.de(siniestros.save(s));
+    }
+
+    @Transactional
     public SiniestroAnalista reasignar(String authorization, String numero, Long idLiquidador) {
         Siniestro s = siniestros.findByNumero(numero)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Siniestro no encontrado"));
         if (s.estaCerrado()) {
             throw new ApiException(HttpStatus.CONFLICT, "El siniestro ya está cerrado");
+        }
+        if (s.getEstado() == EstadoSiniestro.PENDIENTE) {
+            throw new ApiException(HttpStatus.CONFLICT, "Debes confirmar los datos del siniestro antes de asignarlo a un liquidador");
         }
         UsuarioRemoto u;
         try {
@@ -77,6 +103,9 @@ public class ConsultaService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "El usuario indicado no es liquidador");
         }
         s.setIdLiquidador(idLiquidador);
+        if (s.getEstado() == EstadoSiniestro.CONFIRMADO) {
+            s.setEstado(EstadoSiniestro.EN_REVISION);
+        }
         return SiniestroAnalista.de(siniestros.save(s));
     }
 }

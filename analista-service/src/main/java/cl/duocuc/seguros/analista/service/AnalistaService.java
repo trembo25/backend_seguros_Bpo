@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 public class AnalistaService {
 
     public static final List<String> ESTADOS = List.of(
-            "EN_REVISION", "DOCUMENTACION_PENDIENTE", "EN_LIQUIDACION", "LIQUIDADO", "RECHAZADO");
+            "PENDIENTE", "CONFIRMADO", "EN_REVISION", "DOCUMENTACION_PENDIENTE", "EN_LIQUIDACION", "LIQUIDADO", "RECHAZADO");
     private static final Set<String> CERRADOS = Set.of("LIQUIDADO", "RECHAZADO");
 
     private final AuthClient auth;
@@ -62,6 +62,19 @@ public class AnalistaService {
 
     public List<LiquidadorResumen> liquidadores(String authorization) {
         return resumenLiquidadores(liquidadoresRemotos(authorization), remotos(authorization, null));
+    }
+
+    public SiniestroAnalista confirmar(String authorization, String numero, ConfirmarSiniestroRequest request) {
+        Map<Long, String> nombres = nombres(liquidadoresRemotos(authorization));
+        try {
+            ConfirmarSiniestroRequest payload = (request == null)
+                    ? new ConfirmarSiniestroRequest(true, null)
+                    : request;
+            SiniestroRemoto s = liquidador.confirmar(authorization, numero, payload);
+            return SiniestroAnalista.de(s, nombres.get(s.idLiquidador()));
+        } catch (FeignException e) {
+            throw ErroresRemotos.traducir(e, "liquidador-service");
+        }
     }
 
     public SiniestroAnalista asignar(String authorization, String numero, Long idLiquidador) {
@@ -124,6 +137,7 @@ public class AnalistaService {
 
     private static List<LiquidadorResumen> resumenLiquidadores(List<UsuarioRemoto> liquidadores, List<SiniestroRemoto> todos) {
         Map<Long, List<SiniestroRemoto>> porLiquidador = todos.stream()
+                .filter(s -> s.idLiquidador() != null)
                 .collect(Collectors.groupingBy(SiniestroRemoto::idLiquidador));
         return liquidadores.stream().map(u -> {
             List<SiniestroRemoto> suyos = porLiquidador.getOrDefault(u.id(), List.of());

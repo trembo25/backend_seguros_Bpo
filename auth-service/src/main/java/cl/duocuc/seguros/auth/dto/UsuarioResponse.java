@@ -9,7 +9,8 @@ public record UsuarioResponse(
         String correo,
         String rol,
         String estado,
-        boolean claveTemporal
+        boolean claveTemporal,
+        String foto
 ) {
     public static UsuarioResponse de(Usuario u) {
         return new UsuarioResponse(
@@ -19,7 +20,8 @@ public record UsuarioResponse(
                 u.getCorreo(),
                 u.getRol().getNombre(),
                 u.getEstado(),
-                u.isClaveTemporal()
+                u.isClaveTemporal(),
+                u.getFoto()
         );
     }
 }

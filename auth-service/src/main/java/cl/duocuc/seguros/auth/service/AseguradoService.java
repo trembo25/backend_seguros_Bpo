@@ -14,7 +14,7 @@ import java.util.Map;
 public class AseguradoService {
 
     private static final List<String> ESTADOS = List.of(
-            "EN_REVISION", "DOCUMENTACION_PENDIENTE", "EN_LIQUIDACION", "LIQUIDADO", "RECHAZADO");
+            "PENDIENTE", "CONFIRMADO", "EN_REVISION", "DOCUMENTACION_PENDIENTE", "EN_LIQUIDACION", "LIQUIDADO", "RECHAZADO");
 
     private final AuthService authService;
     private final LiquidadorClient liquidador;
@@ -39,6 +39,14 @@ public class AseguradoService {
     public SiniestroDetalle detalle(String authorization, String numero) {
         try {
             return liquidador.detalle(authorization, numero);
+        } catch (FeignException e) {
+            throw ErroresRemotos.traducir(e, "liquidador-service");
+        }
+    }
+
+    public SiniestroDetalle crearSiniestro(String authorization, CrearSiniestroAseguradoRequest request) {
+        try {
+            return liquidador.crearSiniestro(authorization, request);
         } catch (FeignException e) {
             throw ErroresRemotos.traducir(e, "liquidador-service");
         }

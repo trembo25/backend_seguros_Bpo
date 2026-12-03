@@ -55,6 +55,15 @@ public class AnalistaController {
         return servicio.liquidadores(auth);
     }
 
+    @Operation(summary = "Confirmar datos de un siniestro reportado antes de asignarlo")
+    @PutMapping("/siniestros/{numero}/confirmar")
+    public SiniestroAnalista confirmar(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String auth,
+                                       @PathVariable String numero,
+                                       @RequestBody(required = false) ConfirmarSiniestroRequest r) {
+        tokens.exigirAnalista(auth);
+        return servicio.confirmar(auth, numero, r);
+    }
+
     @Operation(summary = "Asignar el siniestro a otro liquidador")
     @PutMapping("/siniestros/{numero}/asignar")
     public SiniestroAnalista asignar(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String auth,

@@ -1,15 +1,13 @@
 package cl.duocuc.seguros.auth.controller;
 
-import cl.duocuc.seguros.auth.dto.PerfilResponse;
-import cl.duocuc.seguros.auth.dto.ResumenAseguradoResponse;
-import cl.duocuc.seguros.auth.dto.SiniestroDetalle;
-import cl.duocuc.seguros.auth.dto.SiniestroResumen;
+import cl.duocuc.seguros.auth.dto.*;
 import cl.duocuc.seguros.auth.exception.ApiException;
 import cl.duocuc.seguros.auth.service.AseguradoService;
 import cl.duocuc.seguros.auth.service.JwtService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -54,6 +52,15 @@ public class AseguradoController {
     public List<SiniestroResumen> siniestros(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String auth) {
         exigirAsegurado(auth);
         return servicio.misSiniestros(auth);
+    }
+
+    @Operation(summary = "Reportar nuevo siniestro (queda en estado PENDIENTE)")
+    @PostMapping("/siniestros")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SiniestroDetalle crearSiniestro(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String auth,
+                                           @Valid @RequestBody CrearSiniestroAseguradoRequest request) {
+        exigirAsegurado(auth);
+        return servicio.crearSiniestro(auth, request);
     }
 
     @Operation(summary = "Detalle de uno de mis siniestros")

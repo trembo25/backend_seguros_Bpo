@@ -18,12 +18,14 @@ public class Usuario {
     private Long id;
 
     @Column(nullable = false, length = 120)
+    @Setter
     private String nombre;
 
     @Column(nullable = false, unique = true, length = 20)
     private String rut;
 
     @Column(nullable = false, unique = true, length = 120)
+    @Setter
     private String correo;
 
     @Column(name = "clave_hash", nullable = false)
@@ -40,6 +42,11 @@ public class Usuario {
     @Column(name = "clave_temporal", nullable = false)
     @Setter
     private boolean claveTemporal = false;
+
+    @Lob
+    @Column(name = "foto", columnDefinition = "LONGTEXT")
+    @Setter
+    private String foto;
 
     @ManyToOne(optional = false, fetch = FetchType.EAGER)
     @JoinColumn(name = "id_rol")

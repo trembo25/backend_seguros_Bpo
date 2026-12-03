@@ -40,7 +40,7 @@ public class Siniestro {
     @Column(name = "id_asegurado", nullable = false)
     private Long idAsegurado;
 
-    @Column(name = "id_liquidador", nullable = false)
+    @Column(name = "id_liquidador")
     @Setter
     private Long idLiquidador;
 

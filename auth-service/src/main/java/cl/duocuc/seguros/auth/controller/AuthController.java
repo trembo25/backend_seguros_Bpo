@@ -62,6 +62,13 @@ public class AuthController {
         return auth.cambiarContrasena(jwt.idDesdeHeader(authorization), r);
     }
 
+    @Operation(summary = "Actualizar perfil del usuario autenticado")
+    @PutMapping("/perfil")
+    public UsuarioResponse actualizarPerfil(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String authorization,
+                                            @RequestBody ActualizarPerfilRequest r) {
+        return auth.actualizarPerfil(jwt.idDesdeHeader(authorization), r);
+    }
+
     @Operation(summary = "Datos del usuario de la sesion")
     @GetMapping("/me")
     public UsuarioResponse me(@Parameter(hidden = true) @RequestHeader(value = "Authorization", required = false) String authorization) {
