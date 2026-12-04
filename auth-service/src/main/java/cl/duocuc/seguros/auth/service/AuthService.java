@@ -6,6 +6,7 @@ import cl.duocuc.seguros.auth.model.Rol;
 import cl.duocuc.seguros.auth.model.Usuario;
 import cl.duocuc.seguros.auth.repository.RolRepository;
 import cl.duocuc.seguros.auth.repository.UsuarioRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -26,13 +27,21 @@ public class AuthService {
     private final RolRepository roles;
     private final PasswordEncoder encoder;
     private final JwtService jwt;
+    private final CorreoService correoService;
 
+    @Autowired
     public AuthService(UsuarioRepository usuarios, RolRepository roles,
-                       PasswordEncoder encoder, JwtService jwt) {
+                       PasswordEncoder encoder, JwtService jwt, CorreoService correoService) {
         this.usuarios = usuarios;
         this.roles = roles;
         this.encoder = encoder;
         this.jwt = jwt;
+        this.correoService = correoService;
+    }
+
+    public AuthService(UsuarioRepository usuarios, RolRepository roles,
+                       PasswordEncoder encoder, JwtService jwt) {
+        this(usuarios, roles, encoder, jwt, null);
     }
 
     public static String normalizar(String texto) {
@@ -123,6 +132,12 @@ public class AuthService {
             throw new ApiException(HttpStatus.CONFLICT, "El RUT ingresado ya está registrado");
         }
 
+        String correoPersonal = r.correoPersonal().trim().toLowerCase(Locale.ROOT);
+        if (correoPersonal.endsWith(DOMINIO_CORPORATIVO)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Debes ingresar el correo personal del usuario, no un correo @bposeguros.cl");
+        }
+
         Rol rol = roles.findByNombre(rolSolicitado)
                 .orElseThrow(() -> new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Falta el rol " + rolSolicitado));
 
@@ -135,7 +150,18 @@ public class AuthService {
         u.setClaveTemporal(true);
 
         Usuario guardado = usuarios.save(u);
-        return UsuarioInternoResponse.de(guardado, claveTemporal);
+
+        if (correoService != null) {
+            correoService.enviarCredencialesUsuarioInterno(
+                    correoPersonal,
+                    nombreCompleto,
+                    rolSolicitado,
+                    correoCorporativo,
+                    claveTemporal
+            );
+        }
+
+        return UsuarioInternoResponse.de(guardado, correoPersonal);
     }
 
     @Transactional(readOnly = true)
